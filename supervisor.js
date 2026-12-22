@@ -23,6 +23,12 @@ const el = {
   exportCsvBtn: document.getElementById("exportCsvBtn"),
   logoutBtn: document.getElementById("logoutBtn"),
   summaryStatus: document.getElementById("summaryStatus"),
+  statTotalHadir: document.getElementById("statTotalHadir"),
+  statSubHadir: document.getElementById("statSubHadir"),
+  statLengkapPulang: document.getElementById("statLengkapPulang"),
+  statBelumPulang: document.getElementById("statBelumPulang"),
+  statLuarRadius: document.getElementById("statLuarRadius"),
+  statLintasHari: document.getElementById("statLintasHari"),
   logsTbody: document.getElementById("logsTbody"),
   photoModal: document.getElementById("photoModal"),
   modalTitle: document.getElementById("modalTitle"),
@@ -40,7 +46,9 @@ function getLocalDateString(date = new Date()) {
 function formatTime(iso) {
   if (!iso) return "-";
   const dt = new Date(iso);
-  return Number.isNaN(dt.getTime()) ? String(iso) : dt.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  return Number.isNaN(dt.getTime())
+    ? String(iso)
+    : dt.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
 function escapeCsvCell(val) {
@@ -53,6 +61,28 @@ function renderStatusBadge(status) {
   const cls = status === "valid" ? "ok" : "warn";
   const label = status === "valid" ? "Dalam Radius" : "Luar Radius";
   return `<span class="badge ${cls}">${label}</span>`;
+}
+
+function renderSummaryStats(rows) {
+  const totalHadir = rows.filter((r) => Boolean(r.clock_in_at)).length;
+  const lengkapPulang = rows.filter((r) => Boolean(r.clock_in_at) && Boolean(r.clock_out_at)).length;
+  const belumPulang = rows.filter((r) => Boolean(r.clock_in_at) && !r.clock_out_at).length;
+  const luarRadius = rows.filter(
+    (r) => r.status_in === "out_of_radius" || r.status_out === "out_of_radius"
+  ).length;
+  const lintasHari = rows.filter((r) => Boolean(r.is_cross_day)).length;
+  const activeEmployeesCount = Array.from(employeesById.values()).filter((e) => e.is_active).length;
+
+  if (el.statTotalHadir) el.statTotalHadir.textContent = String(totalHadir);
+  if (el.statSubHadir) {
+    el.statSubHadir.textContent = activeEmployeesCount
+      ? `Staf aktif terdaftar: ${activeEmployeesCount}`
+      : "Dari filter aktif";
+  }
+  if (el.statLengkapPulang) el.statLengkapPulang.textContent = String(lengkapPulang);
+  if (el.statBelumPulang) el.statBelumPulang.textContent = String(belumPulang);
+  if (el.statLuarRadius) el.statLuarRadius.textContent = String(luarRadius);
+  if (el.statLintasHari) el.statLintasHari.textContent = `Lintas hari: ${lintasHari}`;
 }
 
 async function loadEmployees() {
@@ -90,6 +120,7 @@ async function fetchAttendanceLogs({ employeeId = "", startDate, endDate }) {
 
   const { data, error } = await query;
   if (error) {
+    renderSummaryStats([]);
     el.summaryStatus.textContent = `Gagal memuat presensi: ${error.message}`;
     return;
   }
@@ -108,6 +139,7 @@ async function fetchAttendanceLogs({ employeeId = "", startDate, endDate }) {
 }
 
 function renderRows() {
+  renderSummaryStats(currentRows);
   if (!currentRows.length) {
     el.logsTbody.innerHTML = `<tr><td colspan="9" class="muted">Tidak ada data presensi pada rentang ini.</td></tr>`;
     return;
@@ -117,9 +149,15 @@ function renderRows() {
     .map((r, idx) => {
       const shiftDate = r.shift_date || r.work_date || "-";
       const selfieBtns = [
-        r.clock_in_selfie_path ? `<button type="button" data-idx="${idx}" data-kind="in" style="width:auto;padding:4px 8px;font-size:12px;">Masuk</button>` : "",
-        r.clock_out_selfie_path ? `<button type="button" data-idx="${idx}" data-kind="out" class="secondary" style="width:auto;padding:4px 8px;font-size:12px;">Pulang</button>` : "",
-      ].filter(Boolean).join(" ") || "-";
+        r.clock_in_selfie_path
+          ? `<button type="button" data-idx="${idx}" data-kind="in" style="width:auto;padding:4px 8px;font-size:12px;">Masuk</button>`
+          : "",
+        r.clock_out_selfie_path
+          ? `<button type="button" data-idx="${idx}" data-kind="out" class="secondary" style="width:auto;padding:4px 8px;font-size:12px;">Pulang</button>`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" ") || "-";
 
       return `
         <tr>
