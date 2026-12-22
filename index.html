@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Supervisor - Cakra Sania Sejahtera</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 1080px;
+      margin: 24px auto;
+      padding: 0 16px;
+      background: #f1f5f9;
+      color: #0f172a;
+    }
+    .brand-banner {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: #0f766e;
+      color: #ffffff;
+      padding: 16px 20px;
+      border-radius: 14px;
+      margin-bottom: 16px;
+    }
+    .brand-banner img {
+      width: 54px;
+      height: 54px;
+      object-fit: contain;
+      background: #ffffff;
+      border-radius: 10px;
+      padding: 4px;
+    }
+    .card {
+      background: #ffffff;
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+      margin-bottom: 16px;
+    }
+    .login-box { max-width: 420px; margin: 32px auto; }
+    .grid-filters {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      align-items: end;
+    }
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+    input, select, button {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      font-size: 14px;
+      box-sizing: border-box;
+    }
+    button {
+      background: #0f766e;
+      color: #ffffff;
+      border: none;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.secondary { background: #334155; }
+    button.outline { background: #e2e8f0; color: #0f172a; }
+    button:disabled { background: #94a3b8; cursor: not-allowed; }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 14px;
+    }
+    .toolbar .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+    .toolbar button { width: auto; padding: 10px 14px; }
+    .table-wrap { overflow-x: auto; margin-top: 14px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid #e2e8f0; text-align: left; white-space: nowrap; }
+    th { background: #f8fafc; font-weight: 700; }
+    .badge { padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .ok { background: #dcfce7; color: #166534; }
+    .warn { background: #fef3c7; color: #92400e; }
+    .muted { color: #64748b; font-size: 13px; }
+    .status { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: #f8fafc; font-size: 13px; }
+    .modal {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.7);
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal.open { display: flex; }
+    .modal-card {
+      background: #fff; padding: 16px; border-radius: 12px; max-width: 460px; width: 100%;
+    }
+    .modal-card img { width: 100%; border-radius: 8px; max-height: 420px; object-fit: contain; background: #0f172a; }
+  </style>
+</head>
+<body>
+  <header class="brand-banner">
+    <img src="./logo%20cakra%20sania%20sejahtera.png" alt="Logo Cakra Sania Sejahtera" onerror="this.style.display='none'" />
+    <div>
+      <div style="font-size:18px;font-weight:700;">Cakra Sania Sejahtera</div>
+      <div style="font-size:13px;opacity:0.95;">Dashboard Supervisor &amp; Manajer Presensi</div>
+    </div>
+  </header>
+
+  <section id="loginCard" class="card login-box">
+    <h2 style="margin-top:0;">Login Supervisor</h2>
+    <form id="loginForm">
+      <label for="emailInput">Email</label>
+      <input type="email" id="emailInput" required autocomplete="username" />
+      <label for="passwordInput" style="margin-top:12px;">Password</label>
+      <input type="password" id="passwordInput" required autocomplete="current-password" />
+      <button type="submit" style="margin-top:16px;">Masuk</button>
+    </form>
+    <div id="loginStatus" class="status">Gunakan akun Supabase Auth supervisor.</div>
+  </section>
+
+  <main id="dashboardCard" class="card" style="display:none;">
+    <div class="toolbar" style="margin-top:0;">
+      <div>
+        <h2 style="margin:0;">Rekap Presensi Karyawan</h2>
+        <div id="userEmailLabel" class="muted"></div>
+      </div>
+      <div class="btns">
+        <button type="button" id="todayBtn" class="secondary">Presensi Hari Ini</button>
+        <button type="button" id="exportCsvBtn">Unduh CSV</button>
+        <button type="button" id="logoutBtn" class="outline">Keluar</button>
+      </div>
+    </div>
+
+    <div class="grid-filters" style="margin-top:16px;">
+      <div>
+        <label for="employeeFilter">Karyawan</label>
+        <select id="employeeFilter">
+          <option value="">Semua Karyawan Aktif</option>
+        </select>
+      </div>
+      <div>
+        <label for="startDateInput">Dari Tanggal</label>
+        <input type="date" id="startDateInput" />
+      </div>
+      <div>
+        <label for="endDateInput">Sampai Tanggal</label>
+        <input type="date" id="endDateInput" />
+      </div>
+      <div>
+        <button type="button" id="filterBtn" class="secondary">Terapkan Filter</button>
+      </div>
+    </div>
+
+    <div id="summaryStatus" class="status">Menunggu data...</div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Tanggal Shift</th>
+            <th>Kode</th>
+            <th>Nama Karyawan</th>
+            <th>Masuk</th>
+            <th>Status Masuk</th>
+            <th>Pulang</th>
+            <th>Status Pulang</th>
+            <th>Lintas Hari</th>
+            <th>Selfie</th>
+          </tr>
+        </thead>
+        <tbody id="logsTbody">
+          <tr><td colspan="9" class="muted">Belum ada data.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </main>
+
+  <div id="photoModal" class="modal">
+    <div class="modal-card">
+      <div id="modalTitle" style="font-weight:700;margin-bottom:8px;">Foto Selfie</div>
+      <img id="modalImg" alt="Selfie presensi" />
+      <button type="button" id="closeModalBtn" class="outline" style="margin-top:12px;">Tutup</button>
+    </div>
+  </div>
+
+  <script src="./supervisor.js"></script>
+</body>
+</html>
