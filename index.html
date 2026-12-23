@@ -8,7 +8,7 @@
   <style>
     body {
       font-family: system-ui, -apple-system, sans-serif;
-      max-width: 1080px;
+      max-width: 1180px;
       margin: 24px auto;
       padding: 0 16px;
       background: #f1f5f9;
@@ -43,7 +43,7 @@
     .login-box { max-width: 420px; margin: 32px auto; }
     .grid-filters {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
       gap: 12px;
       align-items: end;
     }
@@ -164,6 +164,15 @@
         <input type="date" id="endDateInput" />
       </div>
       <div>
+        <label for="statusFilter">Status</label>
+        <select id="statusFilter">
+          <option value="all">Semua Status</option>
+          <option value="out_of_radius">Luar Radius</option>
+          <option value="open_shift">Belum Pulang</option>
+          <option value="cross_day">Lintas Hari</option>
+        </select>
+      </div>
+      <div>
         <button type="button" id="filterBtn" class="secondary">Terapkan Filter</button>
       </div>
     </div>
@@ -201,15 +210,17 @@
             <th>Kode</th>
             <th>Nama Karyawan</th>
             <th>Masuk</th>
+            <th>Jarak Masuk</th>
             <th>Status Masuk</th>
             <th>Pulang</th>
+            <th>Jarak Pulang</th>
             <th>Status Pulang</th>
             <th>Lintas Hari</th>
             <th>Selfie</th>
           </tr>
         </thead>
         <tbody id="logsTbody">
-          <tr><td colspan="9" class="muted">Belum ada data.</td></tr>
+          <tr><td colspan="11" class="muted">Belum ada data.</td></tr>
         </tbody>
       </table>
     </div>
