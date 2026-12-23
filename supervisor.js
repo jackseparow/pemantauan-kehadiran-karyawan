@@ -5,6 +5,7 @@ const BUCKET_NAME = "selfie_attendance";
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 let employeesById = new Map();
+let fetchedRows = [];
 let currentRows = [];
 
 const el = {
@@ -18,6 +19,7 @@ const el = {
   employeeFilter: document.getElementById("employeeFilter"),
   startDateInput: document.getElementById("startDateInput"),
   endDateInput: document.getElementById("endDateInput"),
+  statusFilter: document.getElementById("statusFilter"),
   filterBtn: document.getElementById("filterBtn"),
   todayBtn: document.getElementById("todayBtn"),
   exportCsvBtn: document.getElementById("exportCsvBtn"),
@@ -51,6 +53,12 @@ function formatTime(iso) {
     : dt.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
+function formatDistance(meters) {
+  if (meters === null || meters === undefined || meters === "") return "-";
+  const num = Number(meters);
+  return Number.isFinite(num) ? `${num} m` : String(meters);
+}
+
 function escapeCsvCell(val) {
   const str = String(val ?? "");
   return `"${str.replace(/"/g, '""')}"`;
@@ -61,6 +69,21 @@ function renderStatusBadge(status) {
   const cls = status === "valid" ? "ok" : "warn";
   const label = status === "valid" ? "Dalam Radius" : "Luar Radius";
   return `<span class="badge ${cls}">${label}</span>`;
+}
+
+function applyStatusFilter(rows, statusMode = "all") {
+  switch (statusMode) {
+    case "out_of_radius":
+      return rows.filter(
+        (r) => r.status_in === "out_of_radius" || r.status_out === "out_of_radius"
+      );
+    case "open_shift":
+      return rows.filter((r) => Boolean(r.clock_in_at) && !r.clock_out_at);
+    case "cross_day":
+      return rows.filter((r) => Boolean(r.is_cross_day));
+    default:
+      return rows;
+  }
 }
 
 function renderSummaryStats(rows) {
@@ -104,6 +127,14 @@ async function loadEmployees() {
   }
 }
 
+function applyCurrentFilterAndRender(startDate, endDate) {
+  const mode = el.statusFilter?.value || "all";
+  currentRows = applyStatusFilter(fetchedRows, mode);
+  renderRows();
+  el.summaryStatus.textContent =
+    `Menampilkan ${currentRows.length} dari ${fetchedRows.length} catatan (${startDate} s/d ${endDate}, filter: ${mode}).`;
+}
+
 async function fetchAttendanceLogs({ employeeId = "", startDate, endDate }) {
   el.summaryStatus.textContent = "Memuat data presensi...";
   let query = supabaseClient
@@ -120,12 +151,14 @@ async function fetchAttendanceLogs({ employeeId = "", startDate, endDate }) {
 
   const { data, error } = await query;
   if (error) {
+    fetchedRows = [];
+    currentRows = [];
     renderSummaryStats([]);
     el.summaryStatus.textContent = `Gagal memuat presensi: ${error.message}`;
     return;
   }
 
-  currentRows = (data || []).map((row) => {
+  fetchedRows = (data || []).map((row) => {
     const emp = employeesById.get(String(row.employee_id)) || {};
     return {
       ...row,
@@ -134,14 +167,14 @@ async function fetchAttendanceLogs({ employeeId = "", startDate, endDate }) {
     };
   });
 
-  renderRows();
-  el.summaryStatus.textContent = `Menampilkan ${currentRows.length} catatan (${startDate} s/d ${endDate}).`;
+  applyCurrentFilterAndRender(startDate, endDate);
 }
 
 function renderRows() {
   renderSummaryStats(currentRows);
   if (!currentRows.length) {
-    el.logsTbody.innerHTML = `<tr><td colspan="9" class="muted">Tidak ada data presensi pada rentang ini.</td></tr>`;
+    el.logsTbody.innerHTML =
+      `<tr><td colspan="11" class="muted">Tidak ada data presensi pada filter ini.</td></tr>`;
     return;
   }
 
@@ -165,8 +198,10 @@ function renderRows() {
           <td>${r.employee_code}</td>
           <td>${r.full_name}</td>
           <td>${formatTime(r.clock_in_at)}</td>
+          <td>${formatDistance(r.clock_in_distance_m)}</td>
           <td>${renderStatusBadge(r.status_in)}</td>
           <td>${formatTime(r.clock_out_at)}</td>
+          <td>${formatDistance(r.clock_out_distance_m)}</td>
           <td>${renderStatusBadge(r.status_out)}</td>
           <td>${r.is_cross_day ? "Ya" : "Tidak"}</td>
           <td>${selfieBtns}</td>
@@ -299,8 +334,15 @@ el.logoutBtn.addEventListener("click", async () => {
 
 el.todayBtn.addEventListener("click", async () => {
   el.employeeFilter.value = "";
+  if (el.statusFilter) el.statusFilter.value = "all";
   setTodayFilters();
   await handleFilterSubmit();
+});
+
+el.statusFilter?.addEventListener("change", () => {
+  const startDate = el.startDateInput.value || getLocalDateString();
+  const endDate = el.endDateInput.value || startDate;
+  applyCurrentFilterAndRender(startDate, endDate);
 });
 
 el.filterBtn.addEventListener("click", handleFilterSubmit);
