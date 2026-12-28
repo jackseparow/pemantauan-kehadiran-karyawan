@@ -8,7 +8,7 @@
   <style>
     body {
       font-family: system-ui, -apple-system, sans-serif;
-      max-width: 1180px;
+      max-width: 1240px;
       margin: 24px auto;
       padding: 0 16px;
       background: #f1f5f9;
@@ -43,7 +43,7 @@
     .login-box { max-width: 420px; margin: 32px auto; }
     .grid-filters {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
       gap: 12px;
       align-items: end;
     }
@@ -101,6 +101,14 @@
     .badge { padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
     .ok { background: #dcfce7; color: #166534; }
     .warn { background: #fef3c7; color: #92400e; }
+    .branch-badge {
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #e2e8f0;
+      color: #0f172a;
+    }
     .muted { color: #64748b; font-size: 13px; }
     .status { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: #f8fafc; font-size: 13px; }
     .modal {
@@ -119,7 +127,7 @@
     <img src="./logo%20cakra%20sania%20sejahtera.png" alt="Logo Cakra Sania Sejahtera" onerror="this.style.display='none'" />
     <div>
       <div style="font-size:18px;font-weight:700;">Cakra Sania Sejahtera</div>
-      <div style="font-size:13px;opacity:0.95;">Dashboard Supervisor &amp; Manajer Presensi</div>
+      <div style="font-size:13px;opacity:0.95;">Dashboard Supervisor &amp; Manajer Presensi (RSCC &amp; RS Santa Elisabeth)</div>
     </div>
   </header>
 
@@ -150,9 +158,17 @@
 
     <div class="grid-filters" style="margin-top:16px;">
       <div>
+        <label for="officeFilter">Cabang / Rekanan</label>
+        <select id="officeFilter">
+          <option value="ALL">Semua Cabang</option>
+          <option value="RSCC">RSCC</option>
+          <option value="RSE">RS Santa Elisabeth</option>
+        </select>
+      </div>
+      <div>
         <label for="employeeFilter">Karyawan</label>
         <select id="employeeFilter">
-          <option value="">Semua Karyawan Aktif</option>
+          <option value="">Semua Karyawan</option>
         </select>
       </div>
       <div>
@@ -207,6 +223,7 @@
         <thead>
           <tr>
             <th>Tanggal Shift</th>
+            <th>Cabang</th>
             <th>Kode</th>
             <th>Nama Karyawan</th>
             <th>Masuk</th>
@@ -220,7 +237,7 @@
           </tr>
         </thead>
         <tbody id="logsTbody">
-          <tr><td colspan="11" class="muted">Belum ada data.</td></tr>
+          <tr><td colspan="12" class="muted">Belum ada data.</td></tr>
         </tbody>
       </table>
     </div>
