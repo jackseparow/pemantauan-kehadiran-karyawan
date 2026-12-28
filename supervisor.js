@@ -2,8 +2,15 @@ const SUPABASE_URL = "https://mnazsfktwborbbjvmpwu.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_bzXyXcyOcJ2jGESFSXF0tg_EDb681iy";
 const BUCKET_NAME = "selfie_attendance";
 
+const FALLBACK_OFFICES = {
+  RSCC: { office_code: "RSCC", office_name: "Cakra Sania Sejahtera - RSCC" },
+  RSE: { office_code: "RSE", office_name: "Cakra Sania Sejahtera - RS Santa Elisabeth" },
+};
+
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+let officesById = new Map();
+let officeIdByCode = new Map();
 let employeesById = new Map();
 let fetchedRows = [];
 let currentRows = [];
@@ -16,6 +23,7 @@ const el = {
   passwordInput: document.getElementById("passwordInput"),
   loginStatus: document.getElementById("loginStatus"),
   userEmailLabel: document.getElementById("userEmailLabel"),
+  officeFilter: document.getElementById("officeFilter"),
   employeeFilter: document.getElementById("employeeFilter"),
   startDateInput: document.getElementById("startDateInput"),
   endDateInput: document.getElementById("endDateInput"),
@@ -71,6 +79,15 @@ function renderStatusBadge(status) {
   return `<span class="badge ${cls}">${label}</span>`;
 }
 
+function resolveOfficeInfo(officeId, employeeCode = "") {
+  if (officeId && officesById.has(String(officeId))) {
+    return officesById.get(String(officeId));
+  }
+  const code = String(employeeCode || "").trim().toUpperCase();
+  if (code.startsWith("RSE-")) return FALLBACK_OFFICES.RSE;
+  return FALLBACK_OFFICES.RSCC;
+}
+
 function applyStatusFilter(rows, statusMode = "all") {
   switch (statusMode) {
     case "out_of_radius":
@@ -94,12 +111,18 @@ function renderSummaryStats(rows) {
     (r) => r.status_in === "out_of_radius" || r.status_out === "out_of_radius"
   ).length;
   const lintasHari = rows.filter((r) => Boolean(r.is_cross_day)).length;
-  const activeEmployeesCount = Array.from(employeesById.values()).filter((e) => e.is_active).length;
+
+  const selectedOfficeCode = el.officeFilter?.value || "ALL";
+  const activeEmployeesCount = Array.from(employeesById.values()).filter((e) => {
+    if (!e.is_active) return false;
+    if (selectedOfficeCode === "ALL") return true;
+    return resolveOfficeInfo(e.office_id, e.employee_code).office_code === selectedOfficeCode;
+  }).length;
 
   if (el.statTotalHadir) el.statTotalHadir.textContent = String(totalHadir);
   if (el.statSubHadir) {
     el.statSubHadir.textContent = activeEmployeesCount
-      ? `Staf aktif terdaftar: ${activeEmployeesCount}`
+      ? `Staf aktif (${selectedOfficeCode}): ${activeEmployeesCount}`
       : "Dari filter aktif";
   }
   if (el.statLengkapPulang) el.statLengkapPulang.textContent = String(lengkapPulang);
@@ -108,31 +131,81 @@ function renderSummaryStats(rows) {
   if (el.statLintasHari) el.statLintasHari.textContent = `Lintas hari: ${lintasHari}`;
 }
 
-async function loadEmployees() {
+async function loadOffices() {
+  officesById.clear();
+  officeIdByCode.clear();
+
   const { data, error } = await supabaseClient
-    .from("employees")
-    .select("id, employee_code, full_name, is_active")
-    .order("employee_code", { ascending: true });
+    .from("offices")
+    .select("id, office_code, office_name")
+    .order("office_code", { ascending: true });
 
-  if (error) throw error;
+  if (error) return;
 
-  employeesById.clear();
-  el.employeeFilter.innerHTML = `<option value="">Semua Karyawan</option>`;
-  for (const emp of data || []) {
-    employeesById.set(String(emp.id), emp);
-    const opt = document.createElement("option");
-    opt.value = String(emp.id);
-    opt.textContent = `${emp.employee_code ? emp.employee_code + " - " : ""}${emp.full_name}${emp.is_active ? "" : " (Nonaktif)"}`;
-    el.employeeFilter.appendChild(opt);
+  for (const off of data || []) {
+    officesById.set(String(off.id), off);
+    officeIdByCode.set(String(off.office_code).toUpperCase(), String(off.id));
   }
 }
 
+function populateEmployeeDropdown(officeCode = "ALL") {
+  const prevValue = el.employeeFilter.value;
+  el.employeeFilter.innerHTML = `<option value="">Semua Karyawan</option>`;
+
+  const list = Array.from(employeesById.values()).filter((emp) => {
+    if (officeCode === "ALL") return true;
+    return resolveOfficeInfo(emp.office_id, emp.employee_code).office_code === officeCode;
+  });
+
+  for (const emp of list) {
+    const opt = document.createElement("option");
+    opt.value = String(emp.id);
+    const code = emp.employee_code || emp.nik || emp.code || "";
+    const name = emp.full_name || emp.name || emp.id;
+    const offCode = resolveOfficeInfo(emp.office_id, code).office_code;
+    opt.textContent = `${code ? code + " - " : ""}${name} [${offCode}]${emp.is_active === false ? " (Nonaktif)" : ""}`;
+    el.employeeFilter.appendChild(opt);
+  }
+
+  if (prevValue && list.some((e) => String(e.id) === String(prevValue))) {
+    el.employeeFilter.value = prevValue;
+  } else {
+    el.employeeFilter.value = "";
+  }
+}
+
+async function loadEmployees() {
+  const { data, error } = await supabaseClient
+    .from("employees")
+    .select("*")
+    .order("employee_code", { ascending: true });
+
+  if (error) {
+    el.summaryStatus.textContent = `Gagal memuat karyawan: ${error.message}`;
+    return;
+  }
+
+  employeesById.clear();
+  for (const emp of data || []) {
+    employeesById.set(String(emp.id), emp);
+  }
+
+  populateEmployeeDropdown(el.officeFilter?.value || "ALL");
+}
+
 function applyCurrentFilterAndRender(startDate, endDate) {
-  const mode = el.statusFilter?.value || "all";
-  currentRows = applyStatusFilter(fetchedRows, mode);
+  const officeCode = el.officeFilter?.value || "ALL";
+  const statusMode = el.statusFilter?.value || "all";
+
+  const byOffice =
+    officeCode === "ALL"
+      ? fetchedRows
+      : fetchedRows.filter((r) => r.kode_cabang === officeCode);
+
+  currentRows = applyStatusFilter(byOffice, statusMode);
   renderRows();
   el.summaryStatus.textContent =
-    `Menampilkan ${currentRows.length} dari ${fetchedRows.length} catatan (${startDate} s/d ${endDate}, filter: ${mode}).`;
+    `Menampilkan ${currentRows.length} dari ${fetchedRows.length} catatan (${startDate} s/d ${endDate}, cabang: ${officeCode}, status: ${statusMode}).`;
 }
 
 async function fetchAttendanceLogs({ employeeId = "", startDate, endDate }) {
@@ -160,10 +233,14 @@ async function fetchAttendanceLogs({ employeeId = "", startDate, endDate }) {
 
   fetchedRows = (data || []).map((row) => {
     const emp = employeesById.get(String(row.employee_id)) || {};
+    const empCode = emp.employee_code || emp.nik || emp.code || "-";
+    const officeInfo = resolveOfficeInfo(row.office_id || emp.office_id, empCode);
     return {
       ...row,
-      employee_code: emp.employee_code || "-",
-      full_name: emp.full_name || row.employee_id,
+      employee_code: empCode,
+      full_name: emp.full_name || emp.name || row.employee_id,
+      kode_cabang: officeInfo.office_code,
+      nama_cabang: officeInfo.office_name,
     };
   });
 
@@ -174,7 +251,7 @@ function renderRows() {
   renderSummaryStats(currentRows);
   if (!currentRows.length) {
     el.logsTbody.innerHTML =
-      `<tr><td colspan="11" class="muted">Tidak ada data presensi pada filter ini.</td></tr>`;
+      `<tr><td colspan="12" class="muted">Tidak ada data presensi pada filter ini.</td></tr>`;
     return;
   }
 
@@ -195,6 +272,7 @@ function renderRows() {
       return `
         <tr>
           <td>${shiftDate}</td>
+          <td><span class="branch-badge">${r.kode_cabang}</span></td>
           <td>${r.employee_code}</td>
           <td>${r.full_name}</td>
           <td>${formatTime(r.clock_in_at)}</td>
@@ -220,6 +298,8 @@ function downloadCsv() {
   const headers = [
     "tanggal_shift",
     "work_date",
+    "kode_cabang",
+    "nama_cabang",
     "kode_karyawan",
     "nama_karyawan",
     "clock_in_at",
@@ -237,6 +317,8 @@ function downloadCsv() {
       [
         r.shift_date || r.work_date || "",
         r.work_date || "",
+        r.kode_cabang || "",
+        r.nama_cabang || "",
         r.employee_code,
         r.full_name,
         r.clock_in_at || "",
@@ -256,9 +338,10 @@ function downloadCsv() {
   const url = URL.createObjectURL(blob);
   const start = el.startDateInput.value || "rekap";
   const end = el.endDateInput.value || "presensi";
+  const officeCode = el.officeFilter?.value || "ALL";
   const link = document.createElement("a");
   link.href = url;
-  link.download = `presensi_${start}_sd_${end}.csv`;
+  link.download = `presensi_${officeCode}_${start}_sd_${end}.csv`;
   link.click();
   URL.revokeObjectURL(url);
 }
@@ -273,7 +356,7 @@ async function openSelfieModal(row, kind) {
     return;
   }
 
-  el.modalTitle.textContent = `${row.full_name} — Selfie ${kind === "out" ? "Pulang" : "Kehadiran"}`;
+  el.modalTitle.textContent = `${row.full_name} [${row.kode_cabang}] — Selfie ${kind === "out" ? "Pulang" : "Kehadiran"}`;
   el.modalImg.src = data.signedUrl;
   el.photoModal.classList.add("open");
 }
@@ -308,8 +391,15 @@ async function syncAuthUi() {
   el.dashboardCard.style.display = "block";
   el.userEmailLabel.textContent = `Login sebagai: ${session.user.email}`;
 
-  await loadEmployees();
   setTodayFilters();
+
+  try {
+    await loadOffices();
+    await loadEmployees();
+  } catch (err) {
+    el.summaryStatus.textContent = `Gagal memuat master data: ${err?.message || err}`;
+  }
+
   await handleFilterSubmit();
 }
 
@@ -333,10 +423,19 @@ el.logoutBtn.addEventListener("click", async () => {
 });
 
 el.todayBtn.addEventListener("click", async () => {
+  if (el.officeFilter) el.officeFilter.value = "ALL";
+  populateEmployeeDropdown("ALL");
   el.employeeFilter.value = "";
   if (el.statusFilter) el.statusFilter.value = "all";
   setTodayFilters();
   await handleFilterSubmit();
+});
+
+el.officeFilter?.addEventListener("change", () => {
+  populateEmployeeDropdown(el.officeFilter.value || "ALL");
+  const startDate = el.startDateInput.value || getLocalDateString();
+  const endDate = el.endDateInput.value || startDate;
+  applyCurrentFilterAndRender(startDate, endDate);
 });
 
 el.statusFilter?.addEventListener("change", () => {
